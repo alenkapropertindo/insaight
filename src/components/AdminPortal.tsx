@@ -22,6 +22,7 @@ import {
   getPayouts, 
   updatePayoutStatus, 
   checkDatabaseConnection,
+  checkFullDatabaseStatus,
   MemberRecord,
   PayoutRecord
 } from "../lib/api";
@@ -42,6 +43,8 @@ export default function AdminPortal({ onBackToHome }: AdminPortalProps) {
   const [payoutFilter, setPayoutFilter] = useState<"Semua" | "Diajukan" | "Cair" | "Ditolak">("Semua");
   const [notification, setNotification] = useState<string | null>(null);
   const [isSupabaseConnected, setIsSupabaseConnected] = useState(false);
+  const [areTablesCreated, setAreTablesCreated] = useState(false);
+  const [supabaseError, setSupabaseError] = useState<string | null>(null);
 
   // Confirmation state
   const [confirmAction, setConfirmAction] = useState<{
@@ -73,8 +76,10 @@ export default function AdminPortal({ onBackToHome }: AdminPortalProps) {
   useEffect(() => {
     if (!isAdminLoggedIn) return;
     async function loadData() {
-      const connected = await checkDatabaseConnection();
-      setIsSupabaseConnected(connected);
+      const status = await checkFullDatabaseStatus();
+      setIsSupabaseConnected(status.dbConnected);
+      setAreTablesCreated(status.tablesCreated);
+      setSupabaseError(status.error || null);
 
       const fetchedMembers = await getMembers();
       setMembers(fetchedMembers);
@@ -355,13 +360,21 @@ export default function AdminPortal({ onBackToHome }: AdminPortalProps) {
                 <span className="text-xs font-bold text-[#7b6cff] bg-[#e2e8f0] shadow-neu-inset-sm px-2.5 py-0.5 rounded-full border-0 uppercase tracking-wider">
                   Panel Administrator
                 </span>
-                <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
                   isSupabaseConnected 
-                    ? "bg-emerald-100 text-emerald-700 border-emerald-200" 
-                    : "bg-amber-100 text-amber-700 border-amber-200"
+                    ? areTablesCreated 
+                      ? "bg-emerald-100 text-emerald-700 border-emerald-200" 
+                      : "bg-amber-100 text-amber-700 border-amber-200"
+                    : "bg-red-100 text-red-700 border-red-200"
                 }`}>
                   <Database className="w-3 h-3" />
-                  
+                  <span>
+                    {!isSupabaseConnected 
+                      ? "Supabase Terputus" 
+                      : !areTablesCreated 
+                        ? "Terkoneksi (Tabel Belum Dibuat)" 
+                        : "Supabase Terkoneksi (Tabel Ok)"}
+                  </span>
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight mt-1">
@@ -388,6 +401,80 @@ export default function AdminPortal({ onBackToHome }: AdminPortalProps) {
         </div>
 
         {/* Global Stats Overview */}
+        {isSupabaseConnected && !areTablesCreated && (
+          <div className="bg-[#e2e8f0] shadow-neu-flat rounded-3xl p-6 border-2 border-amber-400/40 text-left space-y-4">
+            <div className="flex items-center gap-3 text-amber-600">
+              <Database className="w-6 h-6 animate-pulse" />
+              <h3 className="text-base font-black tracking-tight">Koneksi Supabase Berhasil, Tetapi Tabel Belum Dibuat!</h3>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Aplikasi Anda berhasil terhubung ke proyek Supabase dengan <strong>Project ID: npzmfcaeadcrxejzfjmp</strong>. Namun, tabel <strong>members</strong> dan <strong>payouts</strong> belum terdeteksi. Silakan salin SQL script di bawah ini dan jalankan di <strong>SQL Editor</strong> di dashboard Supabase Anda:
+            </p>
+            <div className="relative bg-slate-900 text-slate-100 rounded-2xl p-4 text-[11px] font-mono whitespace-pre overflow-x-auto shadow-inner border border-white/10 max-h-60">
+              {`CREATE TABLE IF NOT EXISTS members (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  "promoCode" TEXT UNIQUE NOT NULL,
+  "joinedAt" TEXT NOT NULL,
+  status TEXT NOT NULL,
+  "referredBy" TEXT NOT NULL,
+  "createdAt" TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS payouts (
+  id TEXT PRIMARY KEY,
+  "memberName" TEXT NOT NULL,
+  "refCode" TEXT NOT NULL,
+  amount NUMERIC NOT NULL,
+  "walletType" TEXT NOT NULL,
+  "walletNumber" TEXT NOT NULL,
+  "walletOwner" TEXT NOT NULL,
+  "requestedAt" TEXT NOT NULL,
+  status TEXT NOT NULL,
+  "referredMemberId" TEXT,
+  "createdAt" TIMESTAMPTZ DEFAULT NOW()
+);`}
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(`CREATE TABLE IF NOT EXISTS members (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  "promoCode" TEXT UNIQUE NOT NULL,
+  "joinedAt" TEXT NOT NULL,
+  status TEXT NOT NULL,
+  "referredBy" TEXT NOT NULL,
+  "createdAt" TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS payouts (
+  id TEXT PRIMARY KEY,
+  "memberName" TEXT NOT NULL,
+  "refCode" TEXT NOT NULL,
+  amount NUMERIC NOT NULL,
+  "walletType" TEXT NOT NULL,
+  "walletNumber" TEXT NOT NULL,
+  "walletOwner" TEXT NOT NULL,
+  "requestedAt" TEXT NOT NULL,
+  status TEXT NOT NULL,
+  "referredMemberId" TEXT,
+  "createdAt" TIMESTAMPTZ DEFAULT NOW()
+);`);
+                  showToast("SQL Script berhasil disalin ke clipboard!");
+                }}
+                className="absolute top-2 right-2 bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-white px-3 py-1.5 rounded-lg border border-white/10 transition-colors"
+              >
+                Salin SQL
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400 italic">
+              * Aplikasi saat ini berjalan dalam mode fallback offline/lokal (Local Storage) untuk menjamin operasional data tetap berjalan selagi Anda mengkonfigurasi database. Setelah tabel dibuat, segarkan (refresh) halaman untuk mengaktifkan sinkronisasi Supabase secara penuh!
+            </p>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="bg-[#e2e8f0] shadow-neu-flat rounded-2xl p-4 border-0">
             <div className="text-xs text-slate-500 font-bold mb-1 flex items-center justify-between">

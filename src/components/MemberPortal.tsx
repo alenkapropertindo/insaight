@@ -28,6 +28,7 @@ import {
   addPayout, 
   addMember as apiAddMember,
   checkDatabaseConnection,
+  checkFullDatabaseStatus,
   MemberRecord,
   PayoutRecord
 } from "../lib/api";
@@ -66,6 +67,7 @@ export default function MemberPortal({ onBackToHome, onRegisterClick, onAdminLog
   const [notification, setNotification] = useState<string | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isSupabaseConnected, setIsSupabaseConnected] = useState(false);
+  const [areTablesCreated, setAreTablesCreated] = useState(false);
 
   // Confirmation state
   const [confirmAction, setConfirmAction] = useState<{
@@ -82,8 +84,9 @@ export default function MemberPortal({ onBackToHome, onRegisterClick, onAdminLog
   // Load members and payouts from server/Prisma layer when logged in or refCode changes
   useEffect(() => {
     async function loadData() {
-      const connected = await checkDatabaseConnection();
-      setIsSupabaseConnected(connected);
+      const status = await checkFullDatabaseStatus();
+      setIsSupabaseConnected(status.dbConnected);
+      setAreTablesCreated(status.tablesCreated);
 
       const fetchedMembers = await getMembers();
       setMembers(fetchedMembers);
@@ -479,12 +482,21 @@ Mohon bantu proses pencairannya. Terima kasih! 🚀`;
                 <span className="text-xs font-bold text-[#7b6cff] bg-[#e2e8f0] shadow-neu-inset-sm px-2.5 py-0.5 rounded-full border-0 uppercase tracking-wider">
                   Program Affiliate
                 </span>
-                <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
                   isSupabaseConnected 
-                    ? "bg-emerald-100 text-emerald-700 border-emerald-200" 
-                    : "bg-amber-100 text-amber-700 border-amber-200"
+                    ? areTablesCreated 
+                      ? "bg-emerald-100 text-emerald-700 border-emerald-200" 
+                      : "bg-amber-100 text-amber-700 border-amber-200"
+                    : "bg-red-100 text-red-700 border-red-200"
                 }`}>
                   <Database className="w-3 h-3" />
+                  <span>
+                    {!isSupabaseConnected 
+                      ? "Supabase Terputus" 
+                      : !areTablesCreated 
+                        ? "Terkoneksi (Tabel Belum Dibuat)" 
+                        : "Supabase Terkoneksi"}
+                  </span>
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight mt-1">
@@ -940,16 +952,16 @@ Mohon bantu proses pencairannya. Terima kasih! 🚀`;
               {activeTab === "profile" && (
                 <div className="bg-[#e2e8f0] shadow-neu-flat rounded-3xl p-6 space-y-6 border-0">
                   <div>
-                    <h3 className="text-lg font-bold text-slate-800 tracking-tight">Pengaturan Profil & Referral</h3>
+                    <h3 className="text-lg font-bold text-slate-800 tracking-tight">Kustomisasi Kode Referral</h3>
                     <p className="text-xs text-slate-500 mt-1">
-                      Atur detail rekening bank / e-wallet untuk keperluan pencairan komisi. Kode referral telah ditetapkan sesuai akun Anda.
+                      Kustomisasikan kode promo/referral kamu sendiri dan atur detail rekening bank / e-wallet untuk keperluan pencairan komisi.
                     </p>
                   </div>
 
                   <form onSubmit={handleSaveSettings} className="space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       
-                      {/* Left: Referral Code customization (Read-only) */}
+                      {/* Left: Referral Code customization */}
                       <div className="bg-[#e2e8f0] shadow-neu-inset rounded-2xl p-5 space-y-4 border-0">
                         <h4 className="text-xs font-bold text-[#7b6cff] uppercase tracking-wider">
                           Kode Referral & Promo
@@ -958,14 +970,15 @@ Mohon bantu proses pencairannya. Terima kasih! 🚀`;
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold text-slate-600">Kode Kustom</label>
                           <input
-                            readOnly
+                            required
                             type="text"
                             value={refCode}
+                            onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))}
                             placeholder="Contoh: RIZQO_INS"
-                            className="w-full bg-[#e2e8f0]/80 shadow-neu-inset-sm rounded-xl px-4 py-2.5 text-sm text-[#7b6cff]/70 font-extrabold uppercase tracking-wider cursor-not-allowed border-0"
+                            className="w-full bg-[#e2e8f0] shadow-neu-inset-sm rounded-xl px-4 py-2.5 text-sm text-[#7b6cff] font-extrabold uppercase tracking-wider focus:outline-none focus:shadow-neu-inset transition-all border-0"
                           />
                           <p className="text-[10px] text-slate-400 font-bold leading-relaxed mt-1">
-                            * Kode referral Anda bersifat permanen dan tidak dapat diubah setelah pendaftaran. Temanmu dapat menggunakan kode ini sebagai "Kode Promo" saat mendaftar.
+                            * Hanya boleh huruf besar, angka, dan underscore (_). Kode ini akan diinputkan oleh temanmu pada kolom "Kode Promo" saat mereka mendaftar komunitas.
                           </p>
                         </div>
                       </div>

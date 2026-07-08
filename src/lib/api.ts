@@ -28,9 +28,27 @@ export async function checkDatabaseConnection(): Promise<boolean> {
     const res = await fetch("/api/config");
     if (!res.ok) return false;
     const data = await res.json();
-    return !!data.dbConnected;
+    return !!(data.dbConnected && data.tablesCreated);
   } catch {
     return false;
+  }
+}
+
+// Get full details of the database status (connected, tables created, errors)
+export async function checkFullDatabaseStatus(): Promise<{ dbConnected: boolean; tablesCreated: boolean; error?: string }> {
+  try {
+    const res = await fetch("/api/config");
+    if (!res.ok) {
+      return { dbConnected: false, tablesCreated: false, error: `HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    return {
+      dbConnected: !!data.dbConnected,
+      tablesCreated: !!data.tablesCreated,
+      error: data.error
+    };
+  } catch (err: any) {
+    return { dbConnected: false, tablesCreated: false, error: err.message || "Gagal menghubungi server" };
   }
 }
 
